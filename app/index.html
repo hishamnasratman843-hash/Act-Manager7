@@ -4,8 +4,8 @@
 <html lang="ar" dir="rtl">
 
 <head>
-    <script src="act-security.js"></script>
-<script>
+    <script type="text/act" src="act-security.js"></script>
+<script type="text/act">
 /* Install ACT in-app alerts before any app module can call alert(). */
 (function () {
   var toastTimer = null;
@@ -112,6 +112,12 @@
 .purchase-transfer-button{background:linear-gradient(135deg,#167a54,#20a56f)!important;color:#fff!important;padding:5px 8px!important;min-height:28px!important;line-height:1.15!important;font-size:11px!important;border-radius:8px!important;white-space:nowrap!important;max-width:100%;box-shadow:none!important}
 .ind-purchase-invoice-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.ind-purchase-invoice-meta{display:flex;gap:7px 13px;flex-wrap:wrap;margin-top:8px;font-size:12px;opacity:.78}.ind-purchase-invoice-total{font-weight:900;color:#38bdf8;text-align:left}.ind-purchase-invoice-total small{display:block;font-size:11px;color:inherit;opacity:.8;margin-top:4px}.ind-purchase-details-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:12px;padding:9px 12px;border:1px solid #64748b55;border-radius:9px;background:rgba(100,116,139,.10);color:inherit;cursor:pointer;font-weight:800}.ind-purchase-invoice-lines{padding-top:8px}.ind-purchase-line{padding:12px 0;border-bottom:1px solid #64748b33}.ind-purchase-line-title{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.ind-purchase-line-title b{color:#38bdf8}.ind-purchase-line-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;margin-top:9px;font-size:12px;opacity:.9}.ind-purchase-line-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.ind-purchase-line-actions button{padding:6px 10px;border:0;border-radius:8px;cursor:pointer;font-size:12px}.ind-purchase-line-notes{font-size:12px;opacity:.8}.ind-purchase-invoice-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;font-size:13px}
 </style>
+<style>/* المشتريات القديمة ما تظهرش أبدًا */
+#independent-purchases-section>*:not(#pur2-root):not(.act-extra-back){display:none!important}
+.act-login-card{display:none!important}
+/* شاشة الدخول تظهر مرة واحدة بشكلها النهائي */
+#login-page:not(.br-skin){visibility:hidden;animation:actShowLogin 0s 9s forwards}@keyframes actShowLogin{to{visibility:visible}}
+html[data-theme="light"],html[data-theme="light"] body{background-color:#e8f0fc}</style>
 </head>
 
 <body>
@@ -342,25 +348,33 @@
 
 <!-- ACT CUSTOMER SUBSCRIPTION GATE -->
 <section id="act-subscription-screen" class="act-subscription-screen" hidden dir="rtl" aria-labelledby="act-subscription-title">
-  <div class="act-subscription-card">
-    <div class="act-subscription-brand"><span>ACT</span><small>MANAGER MEMBERSHIP</small></div>
-    <p class="act-subscription-eyebrow">حسابك في ACT Manager</p>
-    <h1 id="act-subscription-title">انتهت فترة التجربة المجانية</h1>
-    <p class="act-subscription-intro">اشترك لمدة سنة لاستكمال استخدام جميع أدوات إدارة المحل.</p>
-    <div class="act-subscription-price"><strong>300</strong><span>جنيه مصري / سنة</span></div>
-    <div class="act-subscription-facts"><div><small>مدة الاشتراك</small><strong>365 يومًا</strong></div><div><small>وسيلة الدفع</small><strong>Vodafone Cash</strong></div><div><small>رقم التحويل</small><strong dir="ltr">01005740337</strong></div></div>
-    <div id="act-subscription-request-state" class="act-subscription-state" role="status" aria-live="polite">جارٍ تحميل حالة طلب الاشتراك...</div>
-    <form id="act-subscription-form" class="act-subscription-form">
-      <label for="act-subscription-transfer">رقم التحويل / مرجع العملية</label>
-      <input id="act-subscription-transfer" maxlength="60" required autocomplete="off" placeholder="اكتب رقم العملية الظاهر في رسالة فودافون كاش">
-      <label for="act-subscription-receipt">صورة إيصال التحويل</label>
-      <input id="act-subscription-receipt" type="file" accept="image/*" required>
-      <small class="act-subscription-hint">اختر صورة واضحة. سيتم تصغيرها تلقائيًا قبل إرسالها.</small>
-      <button id="act-subscription-submit" type="submit">إرسال طلب الاشتراك للمراجعة</button>
-    </form>
-    <p class="act-subscription-note">لن يتم تفعيل الاشتراك تلقائيًا. ستراجع إدارة ACT رقم التحويل والإيصال ثم تعتمد الطلب.</p>
-    <button id="act-subscription-signout" class="act-subscription-signout" type="button">تسجيل الخروج</button>
+<div class="sb-card">
+  <div class="sb-logo">ACT</div>
+  <h1 id="act-subscription-title">اختار طريقة البدء</h1>
+  <p class="act-subscription-intro">جرّب البرنامج 7 أيام مجانًا، أو اشترك سنة كاملة.</p>
+  <div class="sb-plan">
+    <span class="sb-badge">الاشتراك السنوي</span>
+    <div class="sb-price"><strong>300</strong> جنيه / سنة</div>
+    <ul><li>المبيعات والمشتريات والمخزون</li><li>الصيانة ومركز التدريب</li><li>الفروع والعاملين والصلاحيات</li><li>التقارير والوصل وملصقات QR</li></ul>
   </div>
+  <button type="button" class="sb-main" id="sb-pay-open">💳 اشترك دلوقتي</button>
+  <div id="sb-slot"></div>
+  <div id="sb-pay" hidden>
+    <div class="sb-step"><b>1</b><span>حوّل <strong>300 جنيه</strong> فودافون كاش على الرقم ده</span></div>
+    <div class="sb-num"><strong dir="ltr">01005740337</strong><button type="button" id="sb-copy">نسخ</button></div>
+    <div class="sb-step"><b>2</b><span>ابعت رقم العملية وصورة الإيصال</span></div>
+    <form id="act-subscription-form" class="act-subscription-form">
+      <label for="act-subscription-transfer">رقم العملية</label>
+      <input id="act-subscription-transfer" maxlength="60" required autocomplete="off" placeholder="من رسالة فودافون كاش">
+      <label for="act-subscription-receipt">صورة الإيصال</label>
+      <input id="act-subscription-receipt" type="file" accept="image/*" required>
+      <button id="act-subscription-submit" type="submit" class="sb-main">إرسال طلب الاشتراك</button>
+    </form>
+    <p class="sb-note">التفعيل بعد مراجعة الإدارة للإيصال.</p>
+  </div>
+  <div id="act-subscription-request-state" class="act-subscription-state" role="status" aria-live="polite"></div>
+  <div class="sb-links"><a href="https://wa.me/201093415512" target="_blank" rel="noopener">💬 الدعم</a><button id="act-subscription-signout" type="button">تسجيل الخروج</button></div>
+</div>
 </section>
 
 <!-- =====================================================
@@ -6556,7 +6570,7 @@
 <!-- =========================================
      ACCOUNT PAGE NAVIGATION
 ========================================= -->
-<script>
+<script type="text/act">
 (function () {
     "use strict";
 
@@ -6757,20 +6771,19 @@
 })();
 </script>
 
-<script src="./act-control-config.js"></script>
-<script type="module" src="./fix-activation.js"></script>
-<script src="./i18n-en.js"></script>
-<script src="./pwa-install.js"></script>
-<script type="module" src="./script.js?v=20261216-pwa-stability-v71"></script>
+<script type="text/act" src="./act-control-config.js"></script>
+<script type="text/act" src="./i18n-en.js"></script>
+<script type="text/act" src="./pwa-install.js"></script>
+<script type="text/act" data-type="module" src="./script.js?v=20261216-pwa-stability-v71"></script>
 <!-- Workspace auto-restore disabled: always start from the normal app entry screen. -->
-<script src="./act-pro.js?v=20261216-pwa-stability-v71" defer></script>
-<script src="./act-fixes.js?v=20261216-pwa-stability-v71" defer></script>
-<script src="./act-maint.js?v=20261216-pwa-stability-v71" defer></script>
-<script src="./act-access.js?v=20261220-v72" defer></script>
-<script src="./act-stolen.js?v=20261220-v72" defer></script>
-<script src="./act-training.js?v=20261220-v72" defer></script>
+<script type="text/act" src="./act-pro.js?v=20261216-pwa-stability-v71" defer></script>
+<script type="text/act" src="./act-fixes.js?v=20261216-pwa-stability-v71" defer></script>
+<script type="text/act" src="./act-maint.js?v=20261216-pwa-stability-v71" defer></script>
+<script type="text/act" src="./act-access.js?v=20261220-v72" defer></script>
+<script type="text/act" src="./act-stolen.js?v=20261220-v72" defer></script>
+<script type="text/act" src="./act-training.js?v=20261220-v72" defer></script>
 
-<script src="./vendor/qrcode.min.js" defer></script>
+<script type="text/act" src="./vendor/qrcode.min.js" defer></script>
 
 <!-- ACT PRIVATE SUPPORT — TWO-STEP SIDE ARROW + CENTERED DIALOG -->
 <div id="act-owner-contact-root" dir="rtl">
@@ -6804,9 +6817,17 @@
     </form>
   </section>
 </div>
-<script type="module" src="./customer-contact.js"></script>
+<script type="text/act" data-type="module" src="./customer-contact.js"></script>
 <link rel="stylesheet" href="act-layout.css">
-<script src="act-layout.js" defer></script>
+<link rel="stylesheet" href="act-branches.css">
+<link rel="stylesheet" href="act-dashboard.css">
+<link rel="stylesheet" href="act-subscribe.css">
+<script type="text/act" src="act-layout.js" defer></script>
+<script type="text/act" src="act-branches.js" defer></script>
+<script type="text/act" src="act-dashboard.js" defer></script>
+<script type="text/act" src="act-i18n.js" defer></script>
+<script type="text/act" src="act-guide.js" defer></script>
+<script src="boot.js"></script>
 </body>
 </html>
 

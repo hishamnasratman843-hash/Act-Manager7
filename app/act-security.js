@@ -13,7 +13,7 @@
     const locked = msg(key);
     if (locked) { alert(locked); throw Object.assign(new Error(locked), { code: 'act/locked' }); }
     try { const r = await run(); ok(key); return r; }
-    catch (e) { if (WRONG.test(e && e.code)) { fail(key); if (msg(key)) alert(msg(key)); } throw e; }
+    catch (e) { if (WRONG.test(e && e.code)) { fail(key); if (msg(key)) alert(msg(key)); else setTimeout(() => alert('البيانات غلط، أو مفيش حساب ليك هنا. لو أول مرة اعمل «إنشاء حساب جديد».'), 300); } throw e; }
   }
   window.actSec = { msg, fail, ok, signIn };
 })();

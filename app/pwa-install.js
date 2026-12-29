@@ -34,3 +34,9 @@
 
 /* تسجيل الـ service worker بدري علشان أندرويد يقدر يثبّت التطبيق */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('./service-worker.js').catch(function () {});
+
+/* أول ما تحديث جديد يمسك، الصفحة تتحمل بيه مرة واحدة */
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+  var actReloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () { if (!actReloaded) { actReloaded = true; location.reload(); } });
+}

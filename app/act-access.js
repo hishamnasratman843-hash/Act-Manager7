@@ -12,7 +12,7 @@
     ['devices', '📱', 'الأجهزة (بيع / مستعمل / جديد / مشتريات التلفونات)'], ['sales', '🛒', 'المبيعات والفواتير والبيع السريع'], ['purchases', '📥', 'المشتريات والموردين'],
     ['maint', '🔧', 'الصيانة: استلام وتسليم الأجهزة'], ['maint_edit', '✏️', 'الصيانة: تعديل وحذف'], ['inventory', '🎧', 'المخزون: إكسسوارات / قطع غيار / جرد'],
     ['installments', '💳', 'الأقساط والتذكيرات'], ['wallet', '🏦', 'الخزنة والمحفظة والورديات وإقفال اليوم'], ['staff', '👥', 'العاملين والعمّال والأهداف والتدريب'],
-    ['profits', '💰', 'الأرباح والتقارير وسجل العمليات'], ['tools', '🤖', 'الأدوات الذكية: جواز / فحص / مقايضة / مساعد'], ['stolen', '🚨', 'موبايلي مسروق'], ['backup', '💾', 'النسخ الاحتياطي']
+    ['profits', '💰', 'الأرباح والتقارير وسجل العمليات'], ['tools', '🤖', 'الأدوات الذكية: جواز / فحص / مقايضة / مساعد'], ['stolen', '🚨', 'موبايلي مسروق'], ['backup', '💾', 'النسخ الاحتياطي'], ['branches', '🏬', 'التنقل بين الفروع']
   ];
   const PRESETS = [
     ['maint', '🔧 فني صيانة', ['maint', 'inventory', 'stolen']], ['sales', '📱 مبيعات وأجهزة', ['devices', 'sales', 'inventory', 'tools', 'stolen']],
@@ -127,6 +127,19 @@
     }); });
   }
   const ownerName = () => { const t = $('top-profile-name'); if (!t) return ''; return t.dataset.owner !== undefined ? t.dataset.owner : t.textContent.trim(); };
+  /* العمال المتسجلين: اللي بالشهر من «العاملين» واللي باليومية من «عمال اليومية» */
+  function registered() {
+    const read = n => { try { return JSON.parse(localStorage.getItem('actPhoneManager_' + n + '_' + (window.actCurrentUid ? window.actCurrentUid() : 'guest'))) || []; } catch (_) { return []; } };
+    let daily = []; try { daily = window.actMaintUtil.rd(window.actMaintUtil.K('workers'), []); } catch (_) {}
+    const out = [];
+    read('employees').forEach(e => { const n = String(e.name || e.fullName || e.employeeName || '').trim(); if (n) out.push({ name: n, type: 'عامل بالشهر' }); });
+    daily.forEach(w => { const n = String(w.name || '').trim(); if (n && w.active !== false && !out.some(x => x.name === n)) out.push({ name: n, type: /شهر|month/i.test(String(w.payType || w.type || '')) ? 'عامل بالشهر' : 'عامل يومي' }); });
+    return out;
+  }
+  function workerSelect(d) {
+    const free = registered().filter(w => !d.staff.some(s => s.name === w.name));
+    return '<select id="ax-name" class="ax-select"><option value="">' + (free.length ? '— اختار —' : 'ضيف العامل الأول من «العاملين» أو «عمال اليومية»') + '</option>' + free.map(w => '<option value="' + esc(w.name) + '">' + esc(w.name) + ' — ' + w.type + '</option>').join('') + '</select>';
+  }
   function badge() {
     let b = $('act-who-badge'); const s = session();
     document.body.classList.toggle('act-not-mgr', !isMgr());
@@ -135,7 +148,7 @@
     const d = load(), mgr = s.type === 'mgr', o = mgr ? d.mgr || {} : d.staff.find(x => x.id === s.id) || {};
     const name = mgr ? o.name || ownerName() || 'المدير' : o.name || s.name;
     const sig = [s.type, name, (o.photo || '').length, (o.photo || '').slice(-24)].join('|');
-    if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.innerHTML = avatar(o.photo, name, 'small') + '<span class="ax-bt"><b>' + esc(name) + '</b><small>' + (mgr ? 'مدير الحساب' : 'موظف') + ' • <em>نشط</em></small></span><button type="button" data-ax-switch>تبديل</button>'; }
+    if (b.dataset.sig !== sig) { b.dataset.sig = sig; b.innerHTML = avatar(o.photo, name, 'small') + '<span class="ax-bt"><b>' + esc(name) + '</b><small>' + (mgr ? 'مدير الحساب' : o.type || 'موظف') + ' • <em>نشط</em></small></span><button type="button" data-ax-switch>تبديل</button>'; }
     const top = $('top-profile-name');
     if (top) { if (!mgr) { if (top.dataset.owner === undefined) top.dataset.owner = top.textContent.trim(); if (top.textContent !== name) top.textContent = name; } else if (top.dataset.owner !== undefined) { top.textContent = top.dataset.owner; delete top.dataset.owner; } }
   }
@@ -215,7 +228,7 @@
         const st = S.sel ? d.staff.find(x => x.id === S.sel) : null;
         const perms = st ? st.perms || {} : {};
         return hero(st ? '👤 ' + esc(st.name) : '➕ موظف جديد', 'حدد الصلاحيات — اللي مش مفعّل بيتقفل 🔒') + u.btn('← كل الموظفين', 'data-ax-back', 'ghost') +
-          u.card(photoBox(S.photo || (st && st.photo), st ? st.name : '') + (st ? '' : u.f('اسم الموظف', u.inp('ax-name', 'مثال: أحمد حسن', ''))) + u.f(st ? 'كلمة سر جديدة (اتركها فاضية لو مش هتغيّر)' : 'كلمة سر الموظف', u.inp('ax-pass', '••••••', '', 'password')) +
+          u.card(photoBox(S.photo || (st && st.photo), st ? st.name : '') + (st ? '' : u.f('اختار العامل', workerSelect(d))) + u.f(st ? 'كلمة سر جديدة (اتركها فاضية لو مش هتغيّر)' : 'كلمة سر الموظف', u.inp('ax-pass', '••••••', '', 'password')) +
             '<div class="ax-presets">' + PRESETS.map(p => '<button type="button" class="ax-chip" data-ax-preset="' + p[0] + '">' + p[1] + '</button>').join('') + '</div>') +
           u.card('<div class="ax-perms">' + PERMS.map(p => '<label class="ax-perm"><span>' + p[1] + ' ' + esc(p[2]) + '</span><input type="checkbox" data-ax-perm="' + p[0] + '"' + (perms[p[0]] ? ' checked' : '') + '><i class="ax-tg"></i></label>').join('') + '<div class="ax-perm off"><span>⚙️ الإعدادات • 👤 حسابي • 🛡️ هذه الصفحة</span><em>🔒 للمدير فقط</em></div></div>') +
           '<div class="am-two">' + u.btn('💾 حفظ', 'data-ax-save') + (st ? u.btn(st.active === false ? '▶ تفعيل الحساب' : '⏸ إيقاف الحساب', 'data-ax-toggle', 'ghost') : '') + '</div>' + (st ? u.btn('🗑 حذف الموظف', 'data-ax-del', 'ghost') : '');
@@ -252,7 +265,7 @@
       if (t.closest('[data-ax-save]')) {
         const d = load(); const perms = {}; document.querySelectorAll('[data-ax-perm]').forEach(c => { if (c.checked) perms[c.dataset.axPerm] = true; }); const pass = v('ax-pass');
         let st = S.sel ? d.staff.find(z => z.id === S.sel) : null;
-        if (!st) { const name = v('ax-name').trim(); if (!name) { alert('اكتب اسم الموظف.'); return; } if (pass.length < 4) { alert('كلمة سر الموظف 4 حروف/أرقام على الأقل.'); return; } st = { id: rid('st'), name, role: S.preset || 'custom', active: true, created: today() }; d.staff.push(st); }
+        if (!st) { const name = v('ax-name').trim(); if (!name) { alert('اكتب اسم الموظف.'); return; } if (pass.length < 4) { alert('كلمة سر الموظف 4 حروف/أرقام على الأقل.'); return; } const w = registered().find(x => x.name === name); if (!w) { alert('لازم تختار عامل متسجل في العاملين أو العمال اليومية.'); return; } st = { id: rid('st'), name, type: w.type, role: S.preset || 'custom', active: true, created: today() }; d.staff.push(st); }
         else if (pass && pass.length < 4) { alert('كلمة السر 4 حروف/أرقام على الأقل.'); return; }
         if (pass) { st.salt = newSalt(); st.hash = await hash(pass, st.salt); }
         if (S.preset) st.role = S.preset; st.perms = perms; if (S.photo) st.photo = S.photo; S.photo = ''; save(d); try { window.actLogEvent && window.actLogEvent('access-save', '🛡️ تحديث صلاحيات — ' + st.name, Object.keys(perms).length + ' صلاحية'); } catch (_) {}

@@ -498,6 +498,7 @@
     return UI.card('<div class="pp-ok"><span>✅</span><h3>تم البيع</h3><p>فاتورة #' + esc(d.no) + ' · ' + fmt(d.total) + ' ج</p></div><div class="pp-tiles c3 dark"><div><span>الإجمالي</span><b>' + fmt(d.total) + '</b></div><div><span>المدفوع</span><b>' + fmt(d.paid) + '</b></div><div class="bad"><span>المتبقي</span><b>' + fmt(d.due) + '</b></div></div>' +
       '<div class="pp-acts"><button type="button" class="pp-btn" data-pos-print>🖨️ طباعة</button>' + (d.phone ? '<button type="button" class="pp-btn" data-pos-wa>💬 واتساب</button>' : '') + '</div>' + (d.method === 'installment' && d.due > 0 ? '<div class="pp-acts"><button type="button" class="pp-btn main" data-pos-inst>💳 إنشاء عقد أقساط للمتبقي (' + fmt(d.due) + ')</button></div>' : '') + '<div class="pp-acts"><button type="button" class="pp-btn main" data-pos-new>🛒 بيع جديد</button></div>');
   }
+  window.actFillSale = o => fillSale(o);
   function posPay(method){
     if (!P.cart.length) return alert('السلة فاضية.');
     const total = posTotal(); let paid = P.paid === '' ? (method === 'cash' ? total : 0) : num(P.paid);

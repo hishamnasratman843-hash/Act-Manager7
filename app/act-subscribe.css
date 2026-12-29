@@ -1,0 +1,26 @@
+/* شاشة الاشتراك والتجربة المجانية */
+#act-subscription-screen{position:fixed!important;inset:0!important;z-index:2147482500!important;overflow-y:auto!important;display:flex!important;justify-content:center!important;align-items:flex-start!important;padding:18px 12px!important;background:linear-gradient(180deg,#c9dcf7,#cdeaf2)!important;margin:0!important;box-sizing:border-box}
+#act-subscription-screen[hidden]{display:none!important}
+#act-subscription-screen *{box-sizing:border-box;font-family:inherit}
+#act-subscription-screen .sb-card{width:100%;max-width:430px;margin:auto;background:#f7faff;border-radius:24px;padding:22px 18px;text-align:center;color:#0f2f57;box-shadow:0 14px 44px #1e40af2e}
+#act-subscription-screen .sb-logo{width:60px;height:60px;border-radius:18px;margin:0 auto 10px;background:linear-gradient(135deg,#1d4ed8,#38bdf8);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
+#act-subscription-screen h1{font-size:22px!important;margin:0!important;color:#14447e!important}
+#act-subscription-screen .act-subscription-intro{font-size:13.5px;color:#4a6f9f!important;margin:6px 0 14px!important}
+#act-subscription-screen .sb-plan{background:#fff;border:2px solid #2f86e0;border-radius:18px;padding:14px;margin-bottom:12px}
+#act-subscription-screen .sb-badge{display:inline-block;background:#eaf2ff;color:#1454ad;border-radius:20px;padding:3px 14px;font-size:12px;font-weight:700}
+#act-subscription-screen .sb-price{margin:6px 0;font-weight:700;color:#4a6f9f}.sb-price strong{font-size:40px;color:#1454ad}
+#act-subscription-screen ul{list-style:none;margin:6px 0 0;padding:0;text-align:right;font-size:13.5px;line-height:2;color:#0f2f57}#act-subscription-screen li::before{content:"✓ ";color:#16a34a;font-weight:800}
+#act-subscription-screen .sb-main,#act-subscription-screen .sb-alt{width:100%;border-radius:14px!important;padding:14px!important;font-weight:800;font-size:15px;cursor:pointer;margin:6px 0 0!important}
+#act-subscription-screen .sb-main{background:linear-gradient(135deg,#1454ad,#2f86e0)!important;color:#fff!important;border:0!important}
+#act-subscription-screen .sb-alt{background:#fff!important;color:#047857!important;border:2px solid #10b981!important}
+#act-subscription-screen #sb-pay{text-align:right;margin-top:14px}
+#act-subscription-screen .sb-step{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:13.5px}.sb-step b{width:24px;height:24px;border-radius:50%;background:#1454ad;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:13px}
+#act-subscription-screen .sb-num{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1.5px dashed #2f86e0;border-radius:14px;padding:10px 14px;font-size:19px}
+#act-subscription-screen .sb-num button{border:0;border-radius:10px;background:#eaf2ff;color:#1454ad;padding:6px 14px;font-size:13px;font-weight:700}
+#act-subscription-screen form{display:block;margin:0!important}
+#act-subscription-screen label{display:block;font-size:13px;font-weight:700;margin:8px 2px 4px;color:#0f2f57!important;text-align:right}
+#act-subscription-screen input{width:100%!important;background:#fff!important;border:1.5px solid #c9d8ec!important;border-radius:12px!important;padding:11px!important;color:#0f2f57!important;margin:0!important}
+#act-subscription-screen .sb-note{font-size:12px;color:#4a6f9f;text-align:center}
+#act-subscription-screen .act-subscription-state{font-size:13px;margin:10px 0 0;color:#8a5a00;background:none;border:0;padding:0}
+#act-subscription-screen .act-subscription-state:empty{display:none}
+#act-subscription-screen .sb-links{display:flex;justify-content:space-between;margin-top:14px}.sb-links a,#act-subscription-screen .sb-links button{background:none!important;border:0!important;color:#1d5fbe!important;font-weight:700;font-size:13px;text-decoration:none;width:auto;cursor:pointer}

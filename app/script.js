@@ -10,6 +10,7 @@ import {
     getAuth,
     GoogleAuthProvider,
     signInWithPopup,
+    getAdditionalUserInfo,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
     sendEmailVerification,
@@ -32,6 +33,7 @@ import {
     setDoc,
     collection,
     getDocs,
+    onSnapshot,
     deleteDoc,
     query,
     where
@@ -1212,13 +1214,14 @@ async function loginWithEmail() {
             !currentAuthUser.emailVerified
         ) {
 
+            await sendEmailVerification(currentAuthUser).catch(() => {});
             await signOut(auth);
 
             setAuthScreenMode("login");
 
             alert(
                 currentLanguage === "ar"
-                    ? "حسابك غير مؤكد. افتح رسالة التأكيد في بريدك الإلكتروني أولاً."
+                    ? "لازم تأكد بريدك الأول: بعتنالك رابط على الإيميل (بص في Spam كمان). دوس عليه وبعدين سجّل دخول."
                     : "Your email is not verified. Please check your inbox."
             );
 
@@ -1437,10 +1440,24 @@ async function loginWithGoogle() {
 
         await authPersistenceReady;
 
-        await signInWithPopup(
-            auth,
-            provider
-        );
+        const locked = window.actSec && window.actSec.msg("google");
+        if (locked) { alert(locked); throw Object.assign(new Error(locked), { code: "act/locked" }); }
+        try {
+            const googleResult = await signInWithPopup(
+                auth,
+                provider
+            );
+            if (getAdditionalUserInfo(googleResult)?.isNewUser === true) {
+                await googleResult.user.delete().catch(() => {});
+                await signOut(auth).catch(() => {});
+                alert("لا يوجد حساب ليك هنا. اعمل «إنشاء حساب جديد» الأول.");
+                return;
+            }
+            window.actSec && window.actSec.ok("google");
+        } catch (e) {
+            if (window.actSec && !/network|popup-blocked|popup-closed|cancelled|unauthorized-domain|operation-not/.test(String(e && e.code))) window.actSec.fail("google");
+            throw e;
+        }
 
     } catch (error) {
 
@@ -1665,9 +1682,8 @@ async function openAppForUser(user) {
 
 // مزامنة بيانات الحساب مع السحابة قبل تحميلها
 try {
-
-    await syncUserDataWithCloud(user);
-
+    if (window.actSwitched || localStorage.getItem("actKnownSignedIn")) syncUserDataWithCloud(user).then(() => window.dispatchEvent(new Event("act-user-data-ready"))).catch(() => {});
+    else await syncUserDataWithCloud(user);
 } catch (error) {
 
     console.error(
@@ -1687,6 +1703,7 @@ currentSection = "home";
 loadUserData();
 
 // الأقسام تعيد تحميل بيانات المستخدم بعد اكتمال المزامنة السحابية.
+actStartLiveSync(user);
 window.dispatchEvent(new Event("act-user-data-ready"));
 
 ensurePreviousDaysClosed();
@@ -1968,7 +1985,7 @@ async function actRenderSubscriptionScreen(user, entitlement = window.ACT_CONTRO
     const intro = screen.querySelector(".act-subscription-intro");
     if (entitlement && entitlement.status === "trial") {
         const days = Math.max(0, Math.ceil((Number(entitlement.expiresAt || entitlement.trialEndAt || 0) - Date.now()) / 86400000));
-        if (title) title.textContent = "تجربتك المجانية ما زالت متاحة";
+        if (title) title.textContent = "اختار طريقة البدء";
         if (intro) intro.textContent = `متبقي ${days} يومًا من تجربة ACT Manager المجانية. يمكنك الاشتراك السنوي الآن أو متابعة استخدام البرنامج خلال التجربة.`;
     } else if (entitlement && entitlement.status === "active") {
         if (title) title.textContent = "اشتراك ACT Manager مفعل";
@@ -1983,9 +2000,8 @@ async function actRenderSubscriptionScreen(user, entitlement = window.ACT_CONTRO
         continueButton = document.createElement("button");
         continueButton.type = "button";
         continueButton.id = "act-subscription-continue";
-        continueButton.className = "act-subscription-continue";
-        continueButton.textContent = "العودة إلى البرنامج";
-        document.getElementById("act-subscription-signout")?.before(continueButton);
+        continueButton.className = "sb-alt";
+        document.getElementById("sb-slot")?.appendChild(continueButton);
         continueButton.addEventListener("click", () => {
             screen.hidden = true;
             if (login) login.style.display = "none";
@@ -1993,7 +2009,17 @@ async function actRenderSubscriptionScreen(user, entitlement = window.ACT_CONTRO
             if (nav) nav.style.display = "flex";
         });
     }
-    if (continueButton) continueButton.hidden = !canContinue;
+    if (continueButton) {
+        continueButton.hidden = !canContinue;
+        const left = Math.max(0, Math.ceil((Number(entitlement?.expiresAt || entitlement?.trialEndAt || 0) - Date.now()) / 86400000));
+        continueButton.textContent = entitlement?.status === "trial" ? (left >= 7 ? "🎁 ابدأ التجربة المجانية (7 أيام)" : `🎁 كمّل التجربة (متبقي ${left} يوم)`) : "العودة إلى البرنامج";
+    }
+    const pay = document.getElementById("sb-pay");
+    if (pay) pay.hidden = true;
+    const payOpen = document.getElementById("sb-pay-open");
+    if (payOpen) payOpen.onclick = () => { pay.hidden = !pay.hidden; if (!pay.hidden) pay.scrollIntoView({ behavior: "smooth" }); };
+    const copy = document.getElementById("sb-copy");
+    if (copy) copy.onclick = () => navigator.clipboard?.writeText("01005740337").then(() => { copy.textContent = "اتنسخ ✓"; });
     const form = document.getElementById("act-subscription-form");
     const submit = document.getElementById("act-subscription-submit");
     const transfer = document.getElementById("act-subscription-transfer");
@@ -2014,7 +2040,7 @@ async function actRenderSubscriptionScreen(user, entitlement = window.ACT_CONTRO
             if (status === "trial") {
                 const expiry = Number(entitlement?.expiresAt || entitlement?.trialEndAt || window.ACT_CONTROL_SESSION?.trialEndAt || 0);
                 const days = Math.max(0, Math.ceil((expiry - Date.now()) / 86400000));
-                actSetSubscriptionMessage(`تجربتك المجانية ما زالت نشطة، متبقي ${days} يومًا. يمكنك الاستمرار في استخدام البرنامج أو إرسال طلب الاشتراك السنوي الآن.`);
+                actSetSubscriptionMessage("");
             } else if (status === "active") {
                 actSetSubscriptionMessage("اشتراكك السنوي مفعل حاليًا. يمكنك إرسال طلب تجديد مبكر إذا رغبت.");
             } else {
@@ -2123,6 +2149,10 @@ async function actVerifySubscriptionAndDevice(user) {
     if (subscriptionScreen) subscriptionScreen.hidden = true;
     window.ACT_CONTROL_SESSION = result;
     actEnsureSubscriptionBanner(user, result);
+    if (result.status === "trial" && !localStorage.getItem("act_sub_seen_" + user.uid)) {
+        localStorage.setItem("act_sub_seen_" + user.uid, "1");
+        setTimeout(() => actRenderSubscriptionScreen(user, result), 900);
+    }
     actHandleOwnerWarning(user, result.warning);
     if (window.__actControlHeartbeatTimer) clearInterval(window.__actControlHeartbeatTimer);
     window.__actControlHeartbeatTimer = setInterval(async () => {
@@ -2315,7 +2345,7 @@ onAuthStateChanged(
             if (!isActOwnerAccount && localStorage.getItem("actFixActivatedDevice") !== localStorage.getItem("actFixDeviceId")) {
                 // الترتيب الجديد: الترحيب ← تسجيل الدخول ← FIX ← البرنامج
                 actAuthSettled();
-                const fixPassed = typeof window.actFixGate === "function" ? await window.actFixGate() : false;
+                const fixPassed = true; // شاشة FIX اتشالت: الدخول على طول
                 if (!fixPassed) {
                     await signOut(auth).catch(() => {});
                     showLoginPage();
@@ -2342,7 +2372,7 @@ if (isEmailAccount) {
 
         try {
 
-            await Promise.race([user.reload(), new Promise(function (_, reject) { setTimeout(function () { reject(new Error("reload-timeout")); }, 4000); })]);
+            await Promise.race([user.reload(), new Promise(function (_, reject) { setTimeout(function () { reject(new Error("reload-timeout")); }, user.emailVerified ? 150 : 4000); })]);
 
             user = auth.currentUser;
 
@@ -2385,7 +2415,7 @@ try {
     let gateResult = null;
     if (verifiedBeforeFast) {
         // ACT FIX: جهاز اتحقق منه قبل كده — ندخل علطول لو الشبكة بطيئة، ونكمل التحقق في الخلفية.
-        gateResult = await Promise.race([gatePromise, new Promise(function (resolve) { setTimeout(function () { resolve({ timeout: true }); }, 3500); })]);
+        gateResult = await Promise.race([gatePromise, new Promise(function (resolve) { setTimeout(function () { resolve({ timeout: true }); }, 150); })]);
         if (gateResult && gateResult.timeout) {
             gateResult = null;
             gatePromise.catch(async function (lateError) {
@@ -2621,7 +2651,7 @@ async function flushCloudSyncQueue(user) {
 
                     await setDoc(documentRef, {
                         key: task.key,
-                        value: String(task.value),
+                        value: await actPackImages(uid, task.value),
                         updatedAt: task.updatedAt
                     });
 
@@ -2669,6 +2699,144 @@ async function flushCloudSyncQueue(user) {
 // المزامنة الأولية مع Firestore
 // ======================================================
 
+// ======================================================
+// ACT: مزامنة الصور بين الأجهزة
+// كل صورة بتترفع في مستند لوحدها، والبيانات بتشاور عليها
+// ======================================================
+const ACT_BIG_IMAGE = /data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/]{20000,}={0,2}/g;
+const ACT_IDB_REF = /idb:[a-z0-9]{8,}/g;
+
+function actFitImage(src) {
+    if (src.length < 900000) return Promise.resolve(src);
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+            const k = Math.min(1, 1400 / Math.max(img.width, img.height));
+            const c = document.createElement("canvas");
+            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            const x = c.getContext("2d");
+            x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+            x.drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL("image/jpeg", 0.75));
+        };
+        img.onerror = reject;
+        img.src = src;
+    });
+}
+
+async function actUploadImage(uid, id, data) {
+    const mark = "act_img_up_" + uid + "_" + id;
+    if (localStorage.getItem(mark)) return;
+    await setDoc(doc(db, "users", uid, "appImages", id), { data: await actFitImage(data) });
+    localStorage.setItem(mark, "1");
+}
+
+async function actPackImages(uid, value) {
+    let out = String(value);
+    for (const ref of new Set(out.match(ACT_IDB_REF) || [])) {
+        const data = window.actImgDB ? await window.actImgDB.get(ref) : "";
+        if (data) await actUploadImage(uid, encodeURIComponent(ref), data);
+    }
+    for (const data of new Set(out.match(ACT_BIG_IMAGE) || [])) {
+        const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
+        const id = "h" + Array.from(new Uint8Array(hash)).slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+        await actUploadImage(uid, id, data);
+        out = out.split(data).join("cimg:" + id);
+    }
+    return out;
+}
+
+async function actDownloadImage(uid, id) {
+    const snap = await getDoc(doc(db, "users", uid, "appImages", id));
+    return snap.exists() ? snap.data().data : "";
+}
+
+async function actUnpackImages(uid, value) {
+    let out = String(value);
+    for (const token of new Set(out.match(/cimg:h[0-9a-f]{32}/g) || [])) {
+        try {
+            const data = await actDownloadImage(uid, token.slice(5));
+            if (data) out = out.split(token).join(data);
+        } catch (error) { console.warn("ACT image download failed", error); }
+    }
+    return out;
+}
+
+window.actFetchImage = ref => (currentUser && currentUser.uid) ? actDownloadImage(currentUser.uid, encodeURIComponent(ref)) : Promise.resolve("");
+window.actImages = { pack: actPackImages, unpack: actUnpackImages };
+
+async function actRetryNetwork(run) {
+    for (let attempt = 1; ; attempt++) {
+        try { return await run(); }
+        catch (error) {
+            if (!error || error.code !== "auth/network-request-failed") throw error;
+            if (attempt >= 3) throw Object.assign(new Error("مفيش اتصال بسيرفر التسجيل. اتأكد من النت، واقفل الـ VPN أو مانع الإعلانات، وجرب تاني."), { code: error.code });
+            await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+        }
+    }
+}
+
+window.actAuthEmail = () => (currentUser && currentUser.email) || "";
+window.actShopNames = {
+    exists: async name => (await getDoc(doc(db, "shopNames", name))).exists(),
+    add: async name => { if (!(await window.actShopNames.exists(name))) await setDoc(doc(db, "shopNames", name), { at: Date.now() }); }
+};
+
+// ======================================================
+// ACT LIVE SYNC: أي تعديل يوصل للأجهزة التانية على طول
+// ======================================================
+let actLiveStop = null;
+const actLiveSent = new Map();
+function actStartLiveSync(user) {
+    if (actLiveStop) { actLiveStop(); actLiveStop = null; }
+    actLiveSent.clear();
+    const uid = user.uid;
+    let redraw = null;
+    const repaint = () => {
+        clearTimeout(redraw);
+        redraw = setTimeout(() => {
+            const el = document.activeElement;
+            if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return repaint(); // مانمسحش اللي بيتكتب
+            window.dispatchEvent(new Event("act-user-data-ready"));
+        }, 250);
+    };
+    try {
+        actLiveStop = onSnapshot(collection(db, "users", uid, "appData"), async snapshot => {
+            const waiting = new Set(getCloudSyncQueue(uid).map(task => task.key));
+            for (const change of snapshot.docChanges()) {
+                if (change.type === "removed" || change.doc.metadata.hasPendingWrites) continue;
+                const data = change.doc.data();
+                if (!data || !data.key || typeof data.value !== "string" || waiting.has(data.key)) continue;
+                const value = await actUnpackImages(uid, data.value);
+                actLiveSent.set(data.key, value);
+                if (window.actRawGet(data.key) === value) continue;
+                window.actRawSet(data.key, value);
+                repaint();
+            }
+        }, error => console.warn("ACT live sync stopped", error));
+    } catch (error) { console.warn("ACT live sync unavailable", error); }
+}
+const actDirty = new Set();
+let actDirtyTimer = null;
+window.actAfterSave = key => {
+    if (!actLiveStop || !currentUser || key.includes("syncQueue") || !key.includes("_" + currentUser.uid)) return;
+    actDirty.add(key);
+    clearTimeout(actDirtyTimer);
+    actDirtyTimer = setTimeout(() => {
+        for (const k of Array.from(actDirty)) {
+            actDirty.delete(k);
+            const value = localStorage.getItem(k);
+            const physical = window.actPhys ? window.actPhys(k) : k;
+            if (value === null || actLiveSent.get(physical) === value) continue;
+            actLiveSent.set(physical, value);
+            saveUserDataToCloud(k, value);
+        }
+    }, 200);
+};
+window.addEventListener("online", () => { if (currentUser) flushCloudSyncQueue(currentUser); });
+
+window.actShowSubscription = (user, info) => actRenderSubscriptionScreen(user, info);
+
 async function syncUserDataWithCloud(user) {
 
     if (!user || !user.uid) {
@@ -2715,7 +2883,7 @@ async function syncUserDataWithCloud(user) {
                     key.includes("_" + uid + "_")
                 )
             ) {
-                localKeys.push(key);
+                localKeys.push(window.actPhys ? window.actPhys(key) : key);
             }
         }
 
@@ -2725,7 +2893,7 @@ async function syncUserDataWithCloud(user) {
         );
 
         // استعادة البيانات السحابية
-        cloudSnapshot.forEach(function (documentSnapshot) {
+        for (const documentSnapshot of cloudSnapshot.docs) {
 
             const data = documentSnapshot.data();
 
@@ -2734,22 +2902,22 @@ async function syncUserDataWithCloud(user) {
                 typeof data.key !== "string" ||
                 typeof data.value !== "string"
             ) {
-                return;
+                continue;
             }
 
             if (pendingLocalKeys.has(data.key)) {
                 cloudKeys.add(data.key);
-                return;
+                continue;
             }
 
             cloudKeys.add(data.key);
 
-            localStorage.setItem(
+            window.actRawSet(
                 data.key,
-                data.value
+                await actUnpackImages(uid, data.value)
             );
 
-        });
+        }
 
         // رفع البيانات المحلية غير الموجودة في السحابة
         for (const key of localKeys) {
@@ -2758,7 +2926,7 @@ async function syncUserDataWithCloud(user) {
                 continue;
             }
 
-            const value = localStorage.getItem(key);
+            const value = window.actRawGet(key);
 
             if (value === null) {
                 continue;
@@ -2771,12 +2939,20 @@ async function syncUserDataWithCloud(user) {
                 ),
                 {
                     key: key,
-                    value: value,
+                    value: await actPackImages(uid, value),
                     updatedAt: Date.now()
                 }
             );
 
         }
+
+        // رفع صور الأجهزة القديمة اللي كانت على الجهاز ده بس (في الخلفية)
+        (async () => {
+            for (const key of localKeys) {
+                try { if (/idb:/.test(window.actRawGet(key) || "")) await actPackImages(uid, window.actRawGet(key)); }
+                catch (error) { console.warn("ACT image backup failed", error); }
+            }
+        })();
 
         console.log(
             "ACT SMART SYNC: Initial synchronization completed."
@@ -2814,6 +2990,10 @@ function saveUserDataToCloud(key, value) {
         return;
     }
 
+    // الفرع ليه مفتاح سحابي لوحده، والقيمة هي المتخزنة فعلًا
+    const stored = localStorage.getItem(key);
+    if (stored !== null) value = stored;
+    if (window.actPhys) key = window.actPhys(key);
     addCloudSyncTask(uid, {
         type: "save",
         key: key,
@@ -20033,6 +20213,20 @@ saveUserDataToCloud(key, value);
 
                     selectedPhoto = canvas.toDataURL("image/jpeg", 0.78);
                     photoPreview.src = selectedPhoto;
+
+                    // حفظ الصورة فورًا من غير ما تستنى زر الحفظ
+                    try {
+                        const key = getProfileKey();
+                        const value = JSON.stringify(Object.assign(readProfile(), { photo: selectedPhoto }));
+                        localStorage.setItem(key, value);
+                        saveUserDataToCloud(key, value);
+                        originalProfile.photo = selectedPhoto;
+                        const top = document.getElementById("top-profile-photo");
+                        if (top) top.src = selectedPhoto;
+                    } catch (error) {
+                        console.error("Account photo save error:", error);
+                        alert("تعذر حفظ الصورة.");
+                    }
                 };
 
                 image.onerror = function () {
@@ -21859,7 +22053,7 @@ document.documentElement.classList.toggle(
   function show(view){['act-training-owner-view','act-training-login-view','act-training-trainer-view'].forEach(id=>{const el=$(id);if(el)el.hidden=id!==view;});}
   function open(){const app=$('main-page'),content=$('app-content'),device=$('devices-main-section');if(app)app.style.display='block';if(content)content.style.display='block';if(device)device.style.display='none';document.querySelectorAll('#home-section,#customers-section,#employees-section,#wallet-section,#account-section,#independent-sales-section,#independent-purchases-section,#more-section,#day-close-section,.act-extra-section').forEach(n=>{if(n!==section)n.style.display='none';});section.hidden=false;section.style.setProperty('display','block','important');document.getElementById('nav-more')?.classList.add('active');document.querySelectorAll('.bottom-nav-button').forEach(n=>{if(n.id!=='nav-more')n.classList.remove('active')});show('act-training-owner-view');loadTrainers();window.scrollTo({top:0,behavior:'smooth'});}
   const trainerEmailForUsername=username=>`${String(username||'').trim().toLowerCase()}@trainers.actmanager.invalid`;
-  async function loadTrainers(){const uid=ownerUid(),list=$('act-training-trainers-list');if(!uid){show('act-training-login-view');return;}if(!list)return;list.innerHTML='<div class="act-extra-empty">جارٍ تحميل حسابات المدربين...</div>';try{const q=query(collection(db,'actTrainingTrainers'),where('ownerUid','==',uid));const snap=await getDocs(q);const term=($('act-training-trainer-search')?.value||'').trim().toLowerCase();const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>String(x.name||'').toLowerCase().includes(term));list.innerHTML=rows.length?rows.map(t=>`<article class="act-extra-item act-training-card"><div class="act-training-person-head"><div class="act-training-avatar">${t.photo?`<img src="${t.photo}" alt="صورة المدرب">`:'👨‍🏫'}</div><div class="act-training-person-info"><strong>${esc(t.name||'مدرب بدون اسم')}</strong></div></div><div class="act-extra-actions"><button type="button" data-training-enter="${esc(t.id)}">دخول المدرب — تأكيد كلمة المرور</button></div></article>`).join(''):'<div class="act-extra-empty">لا توجد حسابات مدربين حتى الآن.</div>'; }catch(e){console.error(e);list.innerHTML='<div class="act-extra-empty">تعذر تحميل المدربين. راجع صلاحيات Firestore.</div>';}}
+  async function loadTrainers(){const uid=ownerUid(),list=$('act-training-trainers-list');if(!uid){show('act-training-login-view');return;}if(!list)return;list.innerHTML='<div class="act-extra-empty">جارٍ تحميل حسابات المدربين...</div>';try{const q=query(collection(db,'actTrainingTrainers'),where('ownerUid','==',uid));const snap=await getDocs(q);const term=($('act-training-trainer-search')?.value||'').trim().toLowerCase();const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>(x.branch||'')===(window.actBranch?window.actBranch():'')).filter(x=>String(x.name||'').toLowerCase().includes(term));list.innerHTML=rows.length?rows.map(t=>`<article class="act-extra-item act-training-card"><div class="act-training-person-head"><div class="act-training-avatar">${t.photo?`<img src="${t.photo}" alt="صورة المدرب">`:'👨‍🏫'}</div><div class="act-training-person-info"><strong>${esc(t.name||'مدرب بدون اسم')}</strong></div></div><div class="act-extra-actions"><button type="button" data-training-enter="${esc(t.id)}">دخول المدرب — تأكيد كلمة المرور</button></div></article>`).join(''):'<div class="act-extra-empty">لا توجد حسابات مدربين حتى الآن.</div>'; }catch(e){console.error(e);list.innerHTML='<div class="act-extra-empty">تعذر تحميل المدربين. راجع صلاحيات Firestore.</div>';}}
   const createPanel=$('act-training-create-panel'), studentPanel=$('act-training-student-panel'), financePanel=$('act-training-finance-panel');
   const reveal=(panel,focusId)=>{if(!panel)return;panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'start'});if(focusId)setTimeout(()=>$(focusId)?.focus(),180);};
   const conceal=panel=>{if(panel)panel.hidden=true;};
@@ -21873,7 +22067,7 @@ document.documentElement.classList.toggle(
   $('act-training-finance-cancel')?.addEventListener('click',()=>conceal(financePanel));
   $('act-training-finance-cancel-bottom')?.addEventListener('click',()=>conceal(financePanel));
   $('act-training-trainer-photo')?.addEventListener('change',()=>{const f=$('act-training-trainer-photo').files?.[0];if(!f)return;if(!f.type.startsWith('image/')||f.size>8*1024*1024){alert('اختر صورة واضحة لا تتجاوز 8 ميجابايت.');$('act-training-trainer-photo').value='';return;}const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),scale=Math.min(1,420/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);trainerPhotoData=c.toDataURL('image/jpeg',.68);$('act-training-trainer-photo-preview').innerHTML=`<img src="${trainerPhotoData}" alt="معاينة صورة المدرب">`;};im.src=String(r.result);};r.readAsDataURL(f);});
-  $('act-training-trainer-form')?.addEventListener('submit',async e=>{e.preventDefault();const uid=ownerUid();if(!uid||!trainingAuth){alert('يجب تسجيل دخول صاحب البرنامج أولًا.');return;}const username=$('act-training-trainer-username').value.trim().toLowerCase(),password=$('act-training-trainer-password').value; if(!/^[a-z0-9._-]{3,40}$/.test(username)){alert('اسم المستخدم يجب أن يتكون من 3 إلى 40 حرفًا إنجليزيًا أو رقمًا.');return;}const btn=e.submitter;if(btn)btn.disabled=true;try{const exists=await getDocs(query(collection(db,'actTrainingTrainers'),where('ownerUid','==',uid),where('username','==',username)));if(!exists.empty)throw new Error('اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.');const cred=await createUserWithEmailAndPassword(trainingAuth,trainerEmailForUsername(username),password);const id=cred.user.uid;const profile={ownerUid:uid,username,name:$('act-training-trainer-name').value.trim(),phone:$('act-training-trainer-phone').value.trim(),nationalId:$('act-training-trainer-national').value.trim(),photo:trainerPhotoData,specialty:$('act-training-trainer-specialty').value.trim(),salary:Number($('act-training-trainer-salary').value)||0,notes:$('act-training-trainer-notes').value.trim(),createdAt:new Date().toISOString()};await setDoc(trainerRef(id),profile);await signOut(trainingAuth);e.target.reset();trainerPhotoData='';$('act-training-trainer-photo-preview').textContent='لم يتم اختيار صورة';$('act-training-trainer-salary').value='0';alert('تم إنشاء حساب المدرب. أعطه اسم المستخدم وكلمة المرور التي حددتها له.');await loadTrainers();}catch(err){console.error('Create trainer error',err);alert(err.code==='auth/email-already-in-use'?'اسم المستخدم مستخدم بالفعل.':'تعذر إنشاء الحساب: '+(err.message||err));}finally{if(btn)btn.disabled=false;}});
+  $('act-training-trainer-form')?.addEventListener('submit',async e=>{e.preventDefault();const uid=ownerUid();if(!uid||!trainingAuth){alert('يجب تسجيل دخول صاحب البرنامج أولًا.');return;}const username=$('act-training-trainer-username').value.trim().toLowerCase(),password=$('act-training-trainer-password').value; if(!/^[a-z0-9._-]{3,40}$/.test(username)){alert('اسم المستخدم يجب أن يتكون من 3 إلى 40 حرفًا إنجليزيًا أو رقمًا.');return;}const btn=e.submitter;if(btn)btn.disabled=true;try{const exists=await getDocs(query(collection(db,'actTrainingTrainers'),where('ownerUid','==',uid),where('username','==',username)));if(!exists.empty)throw new Error('اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.');const cred=await actRetryNetwork(() => createUserWithEmailAndPassword(trainingAuth,trainerEmailForUsername(username),password));const id=cred.user.uid;const profile={ownerUid:uid,branch:window.actBranch?window.actBranch():'',username,name:$('act-training-trainer-name').value.trim(),phone:$('act-training-trainer-phone').value.trim(),nationalId:$('act-training-trainer-national').value.trim(),photo:trainerPhotoData,specialty:$('act-training-trainer-specialty').value.trim(),salary:Number($('act-training-trainer-salary').value)||0,notes:$('act-training-trainer-notes').value.trim(),createdAt:new Date().toISOString()};await setDoc(trainerRef(id),profile);await signOut(trainingAuth);e.target.reset();trainerPhotoData='';$('act-training-trainer-photo-preview').textContent='لم يتم اختيار صورة';$('act-training-trainer-salary').value='0';alert('تم إنشاء حساب المدرب. أعطه اسم المستخدم وكلمة المرور التي حددتها له.');await loadTrainers();}catch(err){console.error('Create trainer error',err);alert(err.code==='auth/email-already-in-use'?'اسم المستخدم مستخدم بالفعل.':'تعذر إنشاء الحساب: '+(err.message||err));}finally{if(btn)btn.disabled=false;}});
   $('act-training-trainer-search')?.addEventListener('input',loadTrainers);
   $('act-training-trainers-list')?.addEventListener('click',async e=>{const enter=e.target.closest('[data-training-enter]');if(!enter)return;const id=enter.dataset.trainingEnter;const snap=await getDoc(trainerRef(id));if(!snap.exists()){alert('حساب المدرب غير موجود.');return;}const profile={id,...snap.data()};const password=window.prompt(`تأكيد هوية المدرب: ${profile.name||profile.username}\nليفتح المدرب ملفه، يجب أن يدخل كلمة مروره بنفسه.`);if(password===null)return;if(!password){alert('يجب إدخال كلمة المرور للتحقق.');return;}enter.disabled=true;try{if(trainingAuth.currentUser)await signOut(trainingAuth);const credential=await window.actSec.signIn(trainerEmailForUsername(profile.username), () => signInWithEmailAndPassword(trainingAuth,trainerEmailForUsername(profile.username),password));if(credential.user.uid!==id)throw new Error('بيانات الحساب لا تطابق هذا المدرب.');await signOut(trainingAuth);trainerProfile=profile;ownerMode=true;await loadTrainerWorkspace();}catch(err){try{if(trainingAuth.currentUser)await signOut(trainingAuth);}catch(_){}console.error('Trainer identity verification failed',err);alert(err.code==='auth/invalid-credential'||err.code==='auth/wrong-password'||err.code==='auth/user-not-found'?'كلمة المرور غير صحيحة. لن يتم فتح ملف المدرب.':'تعذر التحقق من هوية المدرب: '+(err.message||err));}finally{enter.disabled=false;}});
   $('act-training-login-form')?.addEventListener('submit',async e=>{e.preventDefault();try{const username=$('act-training-login-username').value.trim().toLowerCase();const cred=await window.actSec.signIn(trainerEmailForUsername(username), () => signInWithEmailAndPassword(trainingAuth,trainerEmailForUsername(username),$('act-training-login-password').value));const snap=await getDoc(doc(trainingDb,'actTrainingTrainers',cred.user.uid));if(!snap.exists()||snap.data().username!==username){await signOut(trainingAuth);throw new Error('اسم المستخدم أو كلمة المرور غير صحيحة.');}trainerProfile={id:cred.user.uid,...snap.data()};ownerMode=false;await loadTrainerWorkspace();}catch(err){alert('تعذر تسجيل الدخول: '+(err.code==='auth/invalid-credential'?'اسم المستخدم أو كلمة المرور غير صحيحة.':(err.message||err)));}});
@@ -24466,7 +24660,7 @@ document.getElementById("manual-day-close-button")?.addEventListener("click", fu
       '<table><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الأصناف</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead><tbody>' + inv + '</tbody></table>' +
       '<table class="tot"><tr><td>إجمالي الفواتير</td><td><b>' + fmt(total) + '</b></td></tr><tr><td>إجمالي المدفوع</td><td class="ok">' + fmt(paid) + '</td></tr><tr><td>إجمالي المتبقي</td><td class="due">' + fmt(due) + '</td></tr></table>';
   }
-  window.actSalesPrint = { printHtml: printHtml, invoice: function (s) { printHtml('فاتورة ' + s.invoiceNumber, invoiceBody(s)); }, statement: function (key) { const b = statementBody(key); if (b) printHtml('كشف حساب', b); } };
+  window.actSalesPrint = { printHtml: printHtml, invoice: function (s) { const p = window.actBranches ? window.actBranches.profile() : {}; printHtml('فاتورة ' + s.invoiceNumber, (p.name ? '<div style="text-align:center"><h2>' + String(p.name).replace(/</g, '&lt;') + '</h2><p>' + String(window.actBranches.branchName()).replace(/</g, '&lt;') + '</p></div>' : '') + invoiceBody(s) + (s.seller ? '<p>البائع: ' + String(s.seller).replace(/</g, '&lt;') + '</p>' : '')); }, statement: function (key) { const b = statementBody(key); if (b) printHtml('كشف حساب', b); } };
   document.addEventListener('click', function (e) {
     const t = e.target; if (!t || !t.closest) return;
     const pr = t.closest('[data-sa-print]');
@@ -24811,6 +25005,11 @@ document.getElementById("manual-day-close-button")?.addEventListener("click", fu
     }
     async function get(ref){
       if (!ref) return ''; if (!String(ref).startsWith('idb:')) return ref; if (cache.has(ref)) return cache.get(ref);
+      const local = await read(ref); if (local) return local;
+      /* الصورة مش على الجهاز ده: ننزلها من الحساب ونحفظها */
+      try { const v = window.actFetchImage ? await window.actFetchImage(ref) : ''; if (v) { cache.set(ref, v); const db = await open(); db.transaction('img', 'readwrite').objectStore('img').put(v, ref); } return v; } catch (_) { return ''; }
+    }
+    async function read(ref){
       try { const db = await open(); const v = await new Promise((res, rej) => { const q = db.transaction('img').objectStore('img').get(ref); q.onsuccess = () => res(q.result || ''); q.onerror = () => rej(q.error); }); if (v) cache.set(ref, v); return v; } catch (_) { return ''; }
     }
     async function del(ref){ if (!ref || !String(ref).startsWith('idb:')) return; cache.delete(ref); try { const db = await open(); db.transaction('img', 'readwrite').objectStore('img').delete(ref); } catch (_) {} }
@@ -25560,7 +25759,7 @@ document.getElementById("manual-day-close-button")?.addEventListener("click", fu
   window.actAccessorySetGroup = function (g) { if (!GROUPS[g]) return; S.group = g; S.view = ''; S.q = ''; S.home = ''; S.form = false; S.editing = ''; S.filter = 'all'; if (root) render(); };
   window.addEventListener('act-accessories-data-updated', function () { if (root && !S.form) render(); });
   window.addEventListener('act-user-data-ready', function () { if (!root) build(); else { migrate(); if (!S.form) render(); } });
-  function init(){ if (!build()) setTimeout(function () { build(); }, 800); }
+  function init(){ if (build() || $('acc2-root')) return; const t = setInterval(function () { if (build() || $('acc2-root')) clearInterval(t); }, 400); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); }); else setTimeout(init, 500);
 })();
 
@@ -25973,7 +26172,10 @@ document.getElementById("manual-day-close-button")?.addEventListener("click", fu
     new MutationObserver(function () { if (sec.style.display !== 'none' && S.tab !== 'new') { try { API().reload(); } catch (_) {} render(); } }).observe(sec, { attributes: true, attributeFilter: ['style'] });
     return true;
   }
-  function init(){ if (!build()) setTimeout(build, 900); }
+  /* نحاول لحد ما القسم الجديد يتبني، مش مرتين بس */
+  function init(){ if (build() || $('pur2-root')) return; const t = setInterval(function () { if (build() || $('pur2-root')) clearInterval(t); }, 400); }
+  window.addEventListener('act-user-data-ready', function () { build(); });
+  document.addEventListener('click', function () { setTimeout(build, 30); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 600); }); else setTimeout(init, 600);
 })();
 
