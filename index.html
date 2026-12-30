@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
+<script>window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e});</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ACT Manager — إدارة متكاملة لمحل الموبايلات</title>
@@ -297,19 +298,39 @@ footer .brand{justify-content:center;margin-bottom:8px;color:#fff}
   });
   go.href=APP;
   var ib=document.createElement('button');ib.type='button';ib.className='btn';ib.style.cssText='width:100%;justify-content:center;margin-top:10px';m.querySelector('.sheet').appendChild(ib);ib.style.display='none';
-  document.addEventListener('click',function(e){if(e.target.closest('button[data-pf]')&&!e.target.closest('button[data-pf="android"]'))ib.style.display='none'});
-  function ready(){if(ib.style.display==='none'||ib.dataset.mode!=='install')return;ib.disabled=!deferred;ib.textContent=deferred?'📲 تثبيت التطبيق الآن':'⏳ جاري تجهيز التثبيت…'}
+  var help=document.createElement('p');help.style.cssText='display:none;margin:12px 2px 0;line-height:1.9;font-size:14px';m.querySelector('.sheet').appendChild(help);
+  var timer=0,mode='';
+  function prompter(){return deferred||window.__bip||null}
+  document.addEventListener('click',function(e){if(e.target.closest('button[data-pf]')&&!e.target.closest('button[data-pf="android"]')){ib.style.display='none';help.style.display='none';mode=''}});
+  /* الزرار عمره ما يفضل واقف: يا يثبّت على طول، يا يقول تعمل إيه */
+  function show(){
+    if(!mode||mode==='chrome')return;
+    if(prompter()){clearTimeout(timer);mode='install';ib.textContent='📲 تثبيت التطبيق الآن';help.style.display='none'}
+    else if(mode==='manual'){ib.textContent='🚀 افتح التطبيق';help.style.display='block'}
+  }
+  function manual(){
+    mode='manual';
+    var samsung=/SamsungBrowser/i.test(ua);
+    help.innerHTML='<b>ثبّته في خطوتين:</b><br>1. اضغط قايمة المتصفح '+(samsung?'<b>☰</b> تحت':'<b>⋮</b> فوق')+'<br>2. اختار '+(samsung?'<b>«إضافة الصفحة إلى» ثم «الشاشة الرئيسية»</b>':'<b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>')+'<br>لو مثبّت قبل كده هتلاقيه في قايمة التطبيقات.';
+    show();
+  }
   function android(){
     var inApp=/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Telegram|; wv\)/i.test(ua);
-    sheet('التثبيت على أندرويد',inApp?['إنت فاتح اللينك من جوا تطبيق تاني، ومن هنا التثبيت مش هيشتغل.','اضغط الزر اللي تحت علشان يفتح في <b>Chrome</b>.']:['استنى لحد ما الزر اللي تحت يشتغل واضغطه.','لو التطبيق متثبت قبل كده هتلاقيه في قايمة التطبيقات.','لو الزر ما اشتغلش خلال دقيقة: قايمة ⋮ ثم <b>«تثبيت التطبيق»</b>.']);
-    go.style.display='none';ib.style.display='flex';ib.disabled=false;ib.dataset.mode=inApp?'chrome':'install';
-    if(inApp)ib.textContent='فتح في Chrome';else ready();
+    sheet('التثبيت على أندرويد',inApp?['إنت فاتح اللينك من جوا تطبيق تاني، ومن هنا التثبيت مش هيشتغل.','اضغط الزر اللي تحت علشان يفتح في <b>Chrome</b>.']:['اضغط الزر اللي تحت.','ولو المتصفح ما عرضش التثبيت هنقولك تعمله إزاي.']);
+    go.style.display='none';ib.style.display='flex';ib.disabled=false;clearTimeout(timer);help.style.display='none';
+    if(inApp){mode='chrome';ib.textContent='فتح في Chrome';return}
+    mode='wait';ib.textContent='📲 تثبيت التطبيق';show();
+    if(!prompter())timer=setTimeout(manual,2500);
   }
   ib.addEventListener('click',function(){
-    if(ib.dataset.mode==='chrome'){location.href='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end';return}
-    if(deferred){deferred.prompt();deferred=null;m.classList.remove('on')}
+    if(mode==='chrome'){location.href='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end';return}
+    var d=prompter();
+    if(d){d.prompt();deferred=null;window.__bip=null;m.classList.remove('on');return}
+    if(mode==='manual'){location.href=APP;return}
+    clearTimeout(timer);manual();
   });
-  window.addEventListener('beforeinstallprompt',function(){setTimeout(ready,0)});
+  window.addEventListener('beforeinstallprompt',function(){setTimeout(show,0)});
+  window.addEventListener('appinstalled',function(){mode='';ib.style.display='none';help.style.display='block';help.innerHTML='✅ اتثبّت. هتلاقيه في قايمة التطبيقات.'});
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});
     // يحفظ البرنامج نفسه من أول زيارة علشان يفتح من غير نت
     navigator.serviceWorker.register('app/service-worker.js').catch(function(){});}
