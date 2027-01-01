@@ -315,6 +315,9 @@ footer .brand{justify-content:center;margin-bottom:8px;color:#fff}
     show();
   }
   function android(){
+    // توجيه زر أندرويد مباشرة إلى رابط تحميل APK على MediaFire.
+    window.location.href='https://www.mediafire.com/file/16igorrax8sp5o0/Act_Manager.apk.apk/file';
+    return;
     var inApp=/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Telegram|; wv\)/i.test(ua);
     sheet('التثبيت على أندرويد',inApp?['إنت فاتح اللينك من جوا تطبيق تاني، ومن هنا التثبيت مش هيشتغل.','اضغط الزر اللي تحت علشان يفتح في <b>Chrome</b>.']:['اضغط الزر اللي تحت.','ولو المتصفح ما عرضش التثبيت هنقولك تعمله إزاي.']);
     go.style.display='none';ib.style.display='flex';ib.disabled=false;clearTimeout(timer);help.style.display='none';
